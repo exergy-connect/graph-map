@@ -1,0 +1,79 @@
+module acme-network {
+  yang-version 1.1;
+  namespace "urn:example:acme-network";
+  prefix an;
+
+  import acme-types { prefix at; }
+
+  description
+    "A small data-center fabric: devices, interfaces, links and services.";
+
+  grouping endpoint {
+    leaf device {
+      type leafref { path "/an:network/an:device/an:name"; }
+      description "Device at this end of the link.";
+    }
+    leaf interface {
+      type leafref {
+        path "/an:network/an:device[an:name=current()/../device]/an:interface/an:name";
+      }
+      description "Interface on that device.";
+    }
+  }
+
+  container network {
+    leaf name { type string; mandatory true; }
+    leaf managed { type boolean; default true; }
+
+    container settings {
+      leaf default-mtu { type uint16 { range "68..9216"; } default 1500; }
+      leaf utilization-alarm { type at:percent; }
+      leaf latency-budget-ms { type decimal64 { fraction-digits 2; } }
+      leaf debug { type empty; }
+      leaf features {
+        type bits { bit lldp; bit stp; bit ecmp; }
+      }
+      leaf banner { type binary; }
+    }
+
+    list device {
+      key name;
+      leaf name { type string; }
+      leaf role {
+        type enumeration { enum spine; enum leaf; enum border; }
+      }
+      leaf mgmt-address { type at:ipv4-address; }
+      leaf-list tags { type string; }
+      container location {
+        leaf rack { type string; }
+        leaf unit { type uint8 { range "1..48"; } }
+      }
+      list interface {
+        key name;
+        leaf name { type string; }
+        leaf admin-state { type at:admin-state; default up; }
+        leaf mtu { type uint16; }
+        leaf mac { type at:mac-address; }
+        leaf speed-gbps { type decimal64 { fraction-digits 1; } }
+        leaf-list vlans { type uint16 { range "1..4094"; } }
+      }
+    }
+
+    list link {
+      key id;
+      leaf id { type string; }
+      container a { uses endpoint; }
+      container b { uses endpoint; }
+      leaf utilization { type at:percent; }
+    }
+
+    list service {
+      key name;
+      leaf name { type string; }
+      leaf protocol { type identityref { base at:transport-protocol; } }
+      leaf port { type at:port-number; }
+      leaf host { type at:host; }
+      leaf-list allowed-from { type at:host; }
+    }
+  }
+}

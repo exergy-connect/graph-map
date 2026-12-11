@@ -1,0 +1,119 @@
+module jax-types {
+  yang-version 1.1;
+  namespace "urn:example:jax-types";
+  prefix jt;
+
+  description
+    "Reusable types for describing JAX applications: platforms, function
+     transformations, dtypes, array shapes and numeric results.";
+
+  revision 2026-12-11 {
+    description "Initial revision.";
+  }
+
+  /* ---- identities ------------------------------------------------ */
+
+  identity framework {
+    description "An array framework that runs JAX programs.";
+  }
+  identity jax {
+    base framework;
+    description "JAX on XLA (Python).";
+  }
+  identity jax-js {
+    base framework;
+    description "jax-js, JAX's API in JavaScript.";
+  }
+
+  identity nn-library {
+    description "A neural-network library on top of JAX.";
+  }
+  identity equinox { base nn-library; }
+  identity flax { base nn-library; }
+  identity haiku { base nn-library; }
+
+  identity platform {
+    description "The kind of hardware a device runs on.";
+  }
+  identity cpu { base platform; }
+  identity gpu { base platform; }
+  identity npu { base platform; }
+  identity tpu { base platform; }
+  identity browser-gpu {
+    base platform;
+    description "A GPU reached through WebGPU or WebGL.";
+  }
+  identity wasm {
+    base platform;
+    description "WebAssembly on the host CPU.";
+  }
+
+  identity transformation {
+    description "A JAX function transformation.";
+  }
+  identity jit { base transformation; }
+  identity grad { base transformation; }
+  identity jvp { base transformation; }
+  identity vmap { base transformation; }
+  identity scan {
+    base transformation;
+    description "lax.scan: a loop compiled into one program.";
+  }
+  identity random {
+    base transformation;
+    description "Consumes jax.random keys.";
+  }
+
+  /* ---- typedefs -------------------------------------------------- */
+
+  typedef dtype {
+    type enumeration {
+      enum bool;
+      enum int32;
+      enum uint32;
+      enum float16;
+      enum bfloat16;
+      enum float32;
+      enum float64;
+    }
+    description "An array element type.";
+  }
+
+  typedef dimension {
+    type union {
+      type uint32;
+      type string { pattern '[A-Za-z_][A-Za-z0-9_]*'; }
+    }
+    description
+      "One axis of an array shape: a fixed size, or a symbol such as
+       C (chains) that the application fixes at run time.";
+  }
+
+  typedef url {
+    type string { pattern 'https?://[^\s]+'; }
+  }
+
+  typedef version {
+    type string { pattern '[0-9]+(\.[0-9]+){1,2}([-+][0-9A-Za-z.\-]+)?'; }
+  }
+
+  typedef log-density {
+    type decimal64 { fraction-digits 2; }
+    units "nat";
+  }
+
+  typedef relative-error {
+    type decimal64 { fraction-digits 9; range "0..max"; }
+    description "An error relative to a reference spread or value.";
+  }
+
+  typedef seconds {
+    type decimal64 { fraction-digits 1; range "0..max"; }
+    units "s";
+  }
+
+  typedef mebibytes {
+    type uint32;
+    units "MiB";
+  }
+}

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>graph-map · YANG-typed JSON graph</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='3' cy='8' r='2.5' fill='%23666'/><circle cx='13' cy='3' r='2.5' fill='%23257de0'/><circle cx='13' cy='13' r='2.5' fill='%23f47230'/><path d='M3 8 13 3M3 8l10 5' stroke='%23999'/></svg>" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <strong>graph-map</strong>
+        <span class="sub">JSON instance data as a graph, colored by YANG type · validated with <a href="https://github.com/exergy-connect/xYang" target="_blank" rel="noopener">xYang</a></span>
+      </div>
+      <div class="top-actions">
+        <select id="sample" aria-label="Sample" title="Bundled examples">
+          <option value="acme">ACME network</option>
+          <option value="novamac">novamac (JAX app)</option>
+        </select>
+        <button id="btn-sample" class="ghost" title="Load the selected example">Load sample</button>
+        <button id="btn-theme" class="ghost" title="Toggle light / dark">◐ Theme</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="panel inputs" aria-label="Inputs">
+        <section>
+          <div class="section-head">
+            <h2>YANG modules <span id="module-count" class="module-count"></span></h2>
+            <span>
+              <button id="btn-clear" class="ghost small" title="Remove all modules">Clear</button>
+              <label class="button small">Add .yang<input id="in-yang" type="file" accept=".yang,text/plain" multiple hidden /></label>
+            </span>
+          </div>
+          <ul id="module-list" class="module-list"></ul>
+          <p class="hint">Add every module the data needs, including imported ones. You can also drop files anywhere on the page.</p>
+        </section>
+
+        <section class="grow">
+          <div class="section-head">
+            <h2>JSON instance</h2>
+            <label class="button small">Open .json<input id="in-json" type="file" accept=".json,application/json" hidden /></label>
+          </div>
+          <textarea id="json-text" spellcheck="false" placeholder='{ "module:container": { … } }'></textarea>
+          <div class="row">
+            <label for="encoding">Encoding</label>
+            <select id="encoding">
+              <option value="rfc7951">RFC 7951 (default)</option>
+              <option value="native">xYang native JSON</option>
+            </select>
+          </div>
+        </section>
+
+        <section>
+          <div class="section-head">
+            <h2>Validation</h2>
+            <span id="status" class="status"></span>
+          </div>
+          <ul id="issues" class="issues"></ul>
+        </section>
+      </aside>
+
+      <section class="stage" aria-label="Graph">
+        <div class="toolbar">
+          <div class="seg" role="tablist" aria-label="View">
+            <button id="view-graph" class="on" role="tab" aria-selected="true">Graph</button>
+            <button id="view-table" role="tab" aria-selected="false">Table</button>
+          </div>
+          <label class="ctl">Layout
+            <select id="layout">
+              <option value="tree">Tree</option>
+              <option value="radial">Radial</option>
+              <option value="force">Force</option>
+            </select>
+          </label>
+          <label class="ctl"><input id="show-refs" type="checkbox" checked /> leafref edges</label>
+          <button id="btn-expand" class="ghost small">Expand all</button>
+          <button id="btn-collapse" class="ghost small" title="Collapse below the top-level members">Collapse</button>
+          <button id="btn-fit" class="ghost small">Fit</button>
+          <button id="btn-png" class="ghost small" title="Download the graph as PNG">PNG</button>
+          <input id="search" type="search" placeholder="Find name or value…" aria-label="Find node" />
+          <span id="search-count" class="muted"></span>
+        </div>
+        <div class="canvas-wrap">
+          <div id="cy" class="cy"></div>
+          <div id="table-wrap" class="table-wrap" hidden></div>
+          <div id="tooltip" class="tooltip" hidden></div>
+          <div id="legend" class="legend" aria-label="Legend"></div>
+          <div id="empty" class="empty" hidden></div>
+        </div>
+      </section>
+
+      <aside class="panel details" id="details" aria-label="Details">
+        <p class="muted">Select a node to see its YANG definition. Double-click a node to collapse or expand it.</p>
+      </aside>
+    </main>
+
+    <div id="drop" class="drop" hidden><div>Drop <b>.yang</b> modules and a <b>.json</b> instance</div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

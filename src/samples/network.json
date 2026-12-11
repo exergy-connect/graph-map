@@ -1,0 +1,55 @@
+{
+  "acme-network:network": {
+    "name": "dc1-fabric",
+    "managed": true,
+    "settings": {
+      "default-mtu": 9000,
+      "utilization-alarm": 80,
+      "latency-budget-ms": "2.50",
+      "debug": [null],
+      "features": "lldp ecmp",
+      "banner": "V2VsY29tZSB0byBkYzE="
+    },
+    "device": [
+      {
+        "name": "spine1",
+        "role": "spine",
+        "mgmt-address": "10.0.0.1",
+        "tags": ["core", "rack-a"],
+        "location": { "rack": "A1", "unit": 42 },
+        "interface": [
+          { "name": "eth1", "admin-state": "up", "mtu": 9000, "mac": "52:54:00:aa:00:01", "speed-gbps": "100.0" },
+          { "name": "eth2", "admin-state": "up", "mtu": 9000, "mac": "52:54:00:aa:00:02", "speed-gbps": "100.0" }
+        ]
+      },
+      {
+        "name": "leaf1",
+        "role": "leaf",
+        "mgmt-address": "10.0.0.11",
+        "tags": ["rack-b"],
+        "location": { "rack": "B1", "unit": 40 },
+        "interface": [
+          { "name": "eth1", "admin-state": "up", "mtu": 9000, "speed-gbps": "100.0" },
+          { "name": "eth3", "admin-state": "down", "mtu": 1500, "vlans": [10, 20, 30] }
+        ]
+      },
+      {
+        "name": "leaf2",
+        "role": "leaf",
+        "mgmt-address": "10.0.0.12",
+        "location": { "rack": "B2", "unit": 40 },
+        "interface": [
+          { "name": "eth1", "admin-state": "testing", "mtu": 9000, "speed-gbps": "100.0" }
+        ]
+      }
+    ],
+    "link": [
+      { "id": "spine1-leaf1", "a": { "device": "spine1", "interface": "eth1" }, "b": { "device": "leaf1", "interface": "eth1" }, "utilization": 42 },
+      { "id": "spine1-leaf2", "a": { "device": "spine1", "interface": "eth2" }, "b": { "device": "leaf2", "interface": "eth1" }, "utilization": 117 }
+    ],
+    "service": [
+      { "name": "syslog", "protocol": "acme-types:udp", "port": 514, "host": "10.0.0.250", "allowed-from": ["10.0.0.1", "mgmt.example.net"] },
+      { "name": "ssh", "protocol": "acme-types:tcp", "port": 22, "host": "bastion.example.net" }
+    ]
+  }
+}
