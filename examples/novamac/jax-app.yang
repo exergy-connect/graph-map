@@ -1,0 +1,191 @@
+module jax-app {
+  yang-version 1.1;
+  namespace "urn:example:jax-app";
+  prefix jax;
+
+  import jax-types { prefix jt; }
+
+  description
+    "A JAX application: its implementations, devices, models, jitted
+     functions, the pipeline that calls them, and the runs that measured
+     it. Application-specific settings go in modules that augment
+     /jax:application.";
+
+  revision 2026-12-11 {
+    description "Initial revision.";
+  }
+
+  grouping array-spec {
+    leaf name { type string; }
+    leaf dtype { type jt:dtype; default float32; }
+    leaf-list shape {
+      type jt:dimension;
+      ordered-by user;
+      description "The array's shape, outermost axis first; empty for a scalar.";
+    }
+    leaf description { type string; }
+  }
+
+  container application {
+    leaf name { type string; mandatory true; }
+    leaf description { type string; }
+    leaf repository { type jt:url; }
+    leaf license { type string; }
+
+    list implementation {
+      key name;
+      description "A codebase that runs the application.";
+      leaf name { type string; }
+      leaf framework {
+        type identityref { base jt:framework; }
+        mandatory true;
+      }
+      leaf framework-version { type jt:version; }
+      leaf language {
+        type enumeration { enum python; enum javascript; enum typescript; }
+      }
+      leaf repository { type jt:url; }
+      leaf ported-from {
+        type leafref { path "/jax:application/jax:implementation/jax:name"; }
+        description "The implementation this one was ported from.";
+      }
+      leaf-list notes { type string; }
+    }
+
+    list accelerator {
+      key name;
+      description "A physical device.";
+      leaf name { type string; }
+      leaf vendor { type string; }
+      leaf architecture { type string; }
+      leaf compute-capability {
+        type string { pattern 'sm_[0-9]+'; }
+      }
+    }
+
+    list device {
+      key name;
+      description "A backend that runs the application's kernels.";
+      leaf name { type string; }
+      leaf platform {
+        type identityref { base jt:platform; }
+        mandatory true;
+      }
+      leaf implementation {
+        type leafref { path "/jax:application/jax:implementation/jax:name"; }
+        mandatory true;
+      }
+      leaf backend {
+        type string;
+        description "The package or compiler that provides the device.";
+      }
+      leaf accelerator {
+        type leafref { path "/jax:application/jax:accelerator/jax:name"; }
+      }
+      leaf bit-exact-elementwise {
+        type boolean;
+        description "Elementwise results match the reference device bit for bit.";
+      }
+    }
+
+    list model {
+      key name;
+      description "A neural network whose weights the functions close over.";
+      leaf name { type string; }
+      leaf role { type string; }
+      leaf architecture { type string; }
+      leaf library { type identityref { base jt:nn-library; } }
+      leaf-list checkpoint { type string; }
+    }
+
+    list function {
+      key name;
+      description "A jitted function: one compiled kernel, or a family of them.";
+      leaf name { type string; }
+      leaf description { type string; }
+      leaf-list transformation {
+        type identityref { base jt:transformation; }
+      }
+      leaf-list uses-model {
+        type leafref { path "/jax:application/jax:model/jax:name"; }
+      }
+      leaf-list specialized-on {
+        type string;
+        description "Static arguments; each combination compiles its own kernel.";
+      }
+      list input {
+        key name;
+        uses array-spec;
+      }
+      list output {
+        key name;
+        uses array-spec;
+      }
+    }
+
+    list stage {
+      key name;
+      ordered-by user;
+      description "One step of the application's pipeline, in order.";
+      leaf name { type string; }
+      leaf description { type string; }
+      leaf runs-on {
+        type enumeration {
+          enum host { description "Host code; Python or the JavaScript port."; }
+          enum device { description "Kernels on the selected device."; }
+        }
+      }
+      leaf-list calls {
+        type leafref { path "/jax:application/jax:function/jax:name"; }
+      }
+      leaf max-iterations { type uint32; }
+    }
+
+    list run {
+      key id;
+      description "One measured run of the pipeline.";
+      leaf id { type string; }
+      leaf device {
+        type leafref { path "/jax:application/jax:device/jax:name"; }
+        mandatory true;
+      }
+      leaf deterministic {
+        type boolean;
+        description "Repeating the run gives the same bits.";
+      }
+      leaf-list options { type string; }
+      leaf reference {
+        type leafref { path "/jax:application/jax:run/jax:id"; }
+        description "The run this one is checked against.";
+      }
+      leaf wall-time { type jt:seconds; }
+      container kernels {
+        leaf distinct { type uint32; }
+        leaf launches { type uint32; }
+        leaf host-routines { type uint32; }
+      }
+      container memory {
+        leaf peak-live { type jt:mebibytes; }
+        leaf device-used { type jt:mebibytes; }
+      }
+      list chain {
+        key index;
+        leaf index { type uint8; }
+        leaf final-log-density { type jt:log-density; }
+        container versus-reference {
+          leaf chain {
+            type leafref {
+              path "/jax:application/jax:run[jax:id=current()/../../../reference]"
+                 + "/jax:chain/jax:index";
+            }
+            description "The same chain in the reference run.";
+          }
+          leaf position-error {
+            type jt:relative-error;
+            description "max |difference| of final positions over the chain's spread.";
+          }
+        }
+      }
+    }
+  }
+}

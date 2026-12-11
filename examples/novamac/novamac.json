@@ -1,0 +1,228 @@
+{
+  "jax-app:application": {
+    "name": "novamac",
+    "description": "A JAX supernova sampler: a diffusion-model prior and Hamiltonian Monte Carlo for LSST images.",
+    "repository": "https://github.com/ConnorStoneAstro/novamac",
+    "license": "MIT",
+    "implementation": [
+      {
+        "name": "novamac",
+        "framework": "jax-types:jax",
+        "language": "python",
+        "repository": "https://github.com/ConnorStoneAstro/novamac",
+        "notes": ["The reference: every jitted kernel is recorded from this run as normalized jaxpr IR."]
+      },
+      {
+        "name": "novamac-dcp",
+        "framework": "jax-types:jax-js",
+        "framework-version": "0.1.28",
+        "language": "javascript",
+        "repository": "https://github.com/exergy-connect/novamac-dcp",
+        "ported-from": "novamac",
+        "notes": [
+          "Runs the recorded IR on jax-js; chunk-loop.js and setup-tail.js port the sampler loop.",
+          "Needs novamac-dcp's jax-js bundle (about 70 patches); upstream 0.1.30 overflows a Map in jitCompile."
+        ]
+      }
+    ],
+    "accelerator": [
+      {
+        "name": "quadro-t1000",
+        "vendor": "NVIDIA",
+        "architecture": "Turing",
+        "compute-capability": "sm_75"
+      }
+    ],
+    "device": [
+      { "name": "xla-cuda", "platform": "jax-types:gpu", "implementation": "novamac", "backend": "XLA (cuDNN, cuBLASLt, cuFFT, cuSOLVER)", "accelerator": "quadro-t1000" },
+      { "name": "wasm", "platform": "jax-types:wasm", "implementation": "novamac-dcp", "backend": "jax-js" },
+      { "name": "webgpu", "platform": "jax-types:browser-gpu", "implementation": "novamac-dcp", "backend": "jax-js (Dawn in Node)" },
+      { "name": "ptx", "platform": "jax-types:gpu", "implementation": "novamac-dcp", "backend": "@jax-native/ptx", "accelerator": "quadro-t1000", "bit-exact-elementwise": true },
+      { "name": "opencl", "platform": "jax-types:gpu", "implementation": "novamac-dcp", "backend": "@jax-native/opencl", "bit-exact-elementwise": true }
+    ],
+    "model": [
+      {
+        "name": "host-prior",
+        "role": "diffusion-model prior over the host galaxy scene",
+        "architecture": "NCSN++ energy network",
+        "library": "jax-types:equinox",
+        "checkpoint": ["model.eqx", "ema.eqx"],
+        "novamac:ncsnpp": { "nf": 32, "ch-mult": [1, 2, 4, 4], "num-blocks": 2, "attention": true }
+      }
+    ],
+    "function": [
+      {
+        "name": "runner",
+        "description": "One chunk of HMC steps for every chain.",
+        "transformation": ["jax-types:jit", "jax-types:scan", "jax-types:grad", "jax-types:random"],
+        "uses-model": ["host-prior"],
+        "specialized-on": ["steps in the chunk", "likelihood on", "nuisance on", "predictor only", "constant t"],
+        "input": [
+          { "name": "chain-keys", "dtype": "uint32", "shape": ["C", 2] },
+          { "name": "positions", "shape": ["C", "dim"] },
+          { "name": "step-size", "shape": ["C"] },
+          { "name": "step-size-nuis", "shape": ["C"] },
+          { "name": "ts", "shape": ["n"], "description": "Diffusion time at each step." },
+          { "name": "ts-prev", "shape": ["n"] }
+        ],
+        "output": [
+          { "name": "positions", "shape": ["C", "dim"] },
+          { "name": "accept_prob", "shape": ["C", "n"] }
+        ]
+      },
+      {
+        "name": "score",
+        "description": "Log density and its gradient (make_score_fn).",
+        "transformation": ["jax-types:jit", "jax-types:grad"],
+        "uses-model": ["host-prior"],
+        "specialized-on": ["likelihood on"],
+        "input": [
+          { "name": "positions", "shape": ["C", "dim"] },
+          { "name": "t", "shape": [] }
+        ],
+        "output": [
+          { "name": "log-density", "shape": ["C"] }
+        ]
+      },
+      {
+        "name": "tweedie",
+        "description": "Tweedie's estimate of the clean scene at time t.",
+        "transformation": ["jax-types:jit"],
+        "uses-model": ["host-prior"],
+        "input": [
+          { "name": "positions", "shape": ["C", "dim"] },
+          { "name": "t", "shape": [] }
+        ],
+        "output": [
+          { "name": "scene-hat", "shape": ["C", "dim"] }
+        ]
+      },
+      {
+        "name": "hvp",
+        "description": "Hessian-vector product along a probe, one block at a time.",
+        "transformation": ["jax-types:jit", "jax-types:grad", "jax-types:jvp"],
+        "uses-model": ["host-prior"],
+        "specialized-on": ["block"],
+        "input": [
+          { "name": "position", "shape": ["dim"] },
+          { "name": "t", "shape": [] },
+          { "name": "probe", "shape": ["dim"] }
+        ],
+        "output": [
+          { "name": "hvp", "shape": ["dim"] }
+        ]
+      },
+      {
+        "name": "jj",
+        "description": "Diagonal of J J^T, for the mass matrix refresh.",
+        "transformation": ["jax-types:jit"]
+      },
+      {
+        "name": "gibbs",
+        "description": "Gibbs update of the active nuisance parameters.",
+        "transformation": ["jax-types:jit", "jax-types:random"],
+        "input": [
+          { "name": "chain-keys", "dtype": "uint32", "shape": ["C", 2] },
+          { "name": "positions", "shape": ["C", "dim"] },
+          { "name": "t", "shape": [] }
+        ]
+      },
+      {
+        "name": "renoise",
+        "description": "Renoise proposal with a Metropolis accept.",
+        "transformation": ["jax-types:jit", "jax-types:random"],
+        "uses-model": ["host-prior"],
+        "specialized-on": ["likelihood on"],
+        "input": [
+          { "name": "chain-keys", "dtype": "uint32", "shape": ["C", 2] },
+          { "name": "positions", "shape": ["C", "dim"] },
+          { "name": "t", "shape": [] }
+        ]
+      }
+    ],
+    "stage": [
+      {
+        "name": "construct",
+        "description": "Load the prior and the observation; Novamac(...) setup up to the step-size search.",
+        "runs-on": "host"
+      },
+      {
+        "name": "step-size-search",
+        "description": "find_initial_step_size: double or halve each chain's step until one HMC step is accepted near 0.5.",
+        "runs-on": "device",
+        "calls": ["runner"],
+        "max-iterations": 30
+      },
+      {
+        "name": "chunk-loop",
+        "description": "Warm-up, anneal, plateaus and hold, one chunk of steps at a time.",
+        "runs-on": "device",
+        "calls": ["runner", "score", "tweedie", "hvp", "jj", "gibbs", "renoise"]
+      }
+    ],
+    "run": [
+      {
+        "id": "python-recorded",
+        "device": "xla-cuda",
+        "deterministic": false,
+        "chain": [
+          { "index": 0, "final-log-density": "296250.90" },
+          { "index": 1, "final-log-density": "252637.70" }
+        ]
+      },
+      {
+        "id": "python-deterministic",
+        "device": "xla-cuda",
+        "deterministic": true,
+        "options": ["--xla_gpu_deterministic_ops=true", "--xla_gpu_autotune_level=0"],
+        "chain": [
+          { "index": 0, "final-log-density": "296252.70" },
+          { "index": 1, "final-log-density": "252640.48" }
+        ]
+      },
+      {
+        "id": "ptx-t1000",
+        "device": "ptx",
+        "deterministic": true,
+        "reference": "python-recorded",
+        "wall-time": "87.0",
+        "kernels": { "distinct": 2345, "launches": 1200000, "host-routines": 0 },
+        "memory": { "peak-live": 595, "device-used": 1857 },
+        "novamac:accurate-math": true,
+        "novamac:segmented": true,
+        "chain": [
+          { "index": 0, "final-log-density": "296251.10", "versus-reference": { "chain": 0, "position-error": "0.000035" } },
+          { "index": 1, "final-log-density": "252637.90", "versus-reference": { "chain": 1, "position-error": "0.000058" } }
+        ]
+      },
+      {
+        "id": "webgpu",
+        "device": "webgpu",
+        "reference": "python-recorded",
+        "chain": [
+          { "index": 0, "final-log-density": "296250.80", "versus-reference": { "chain": 0 } },
+          { "index": 1, "final-log-density": "252637.70", "versus-reference": { "chain": 1 } }
+        ]
+      }
+    ],
+    "novamac:observation": { "survey": "LSST", "image-size": 128 },
+    "novamac:sampler": {
+      "profile": "prod",
+      "num-chains": 2,
+      "num-integration-steps": 2,
+      "nuisance-integration-steps": 2,
+      "chunk-steps": 8,
+      "warmup-steps": 16,
+      "anneal-steps": 40,
+      "plateau-steps": [8, 8, 8, 8],
+      "hold-steps": 32,
+      "hold-adapt-chunks": 2,
+      "hold-settle-chunks": 2,
+      "save-every": 16,
+      "renoise-every": 16,
+      "prior-offset-sigmas": 8,
+      "pflow-reference-steps": 8,
+      "sigma-start": "1.000"
+    }
+  }
+}

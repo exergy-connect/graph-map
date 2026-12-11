@@ -1,0 +1,87 @@
+module novamac {
+  yang-version 1.1;
+  namespace "urn:example:novamac";
+  prefix nm;
+
+  import jax-types { prefix jt; }
+  import jax-app { prefix jax; }
+
+  description
+    "novamac's own settings, added to the generic JAX application model:
+     the HMC sampler schedule, the observed image and the NCSN++ prior.";
+
+  revision 2026-12-11 {
+    description "Initial revision.";
+  }
+
+  augment "/jax:application" {
+    container observation {
+      leaf survey { type string; }
+      leaf image-size {
+        type uint16;
+        units "px";
+      }
+    }
+
+    container sampler {
+      description "Novamac(...) keyword arguments.";
+      leaf profile {
+        type enumeration {
+          enum fast;
+          enum prod;
+          enum restart;
+          enum switch;
+          enum table;
+        }
+        description "The settings profile (tools/workload_novamac.py).";
+      }
+      leaf num-chains { type uint8 { range "1..max"; } }
+      leaf num-integration-steps { type uint16; }
+      leaf nuisance-integration-steps { type uint16; }
+      leaf chunk-steps { type uint16; }
+      leaf warmup-steps { type uint32; }
+      leaf anneal-steps { type uint32; }
+      leaf-list plateau-steps {
+        type uint32;
+        ordered-by user;
+      }
+      leaf hold-steps { type uint32; }
+      leaf hold-adapt-chunks { type uint16; }
+      leaf hold-settle-chunks { type uint16; }
+      leaf save-every { type uint32; }
+      leaf renoise-every { type uint32; }
+      leaf prior-offset-sigmas { type uint16; }
+      leaf pflow-reference-steps { type uint16; }
+      leaf sigma-start { type decimal64 { fraction-digits 3; } }
+      leaf tweedie-variance {
+        type enumeration { enum analytic; enum data; }
+      }
+      leaf restart-lagging-chains { type boolean; }
+      leaf seed { type uint32; default 42; }
+    }
+  }
+
+  augment "/jax:application/jax:model" {
+    container ncsnpp {
+      description "NCSNppConfig for an NCSN++ energy network.";
+      leaf nf { type uint16; }
+      leaf-list ch-mult {
+        type uint8;
+        ordered-by user;
+      }
+      leaf num-blocks { type uint8; }
+      leaf attention { type boolean; }
+    }
+  }
+
+  augment "/jax:application/jax:run" {
+    leaf accurate-math {
+      type boolean;
+      description "ACCURATE_MATH=1: XLA-matching transcendentals and summation order.";
+    }
+    leaf segmented {
+      type boolean;
+      description "--segment: long kernels run in segments.";
+    }
+  }
+}
